@@ -8,6 +8,7 @@
 #   - test-collectors
 #   - test-tools
 #   - integration-test
+#   - lockfile
 #   - security-scan
 #   - docker-build
 #   - docs
@@ -35,7 +36,7 @@ jobs:
     name: Lint Code
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         ref: ${{ inputs.target_ref }}
     - name: Provenance
@@ -50,7 +51,7 @@ jobs:
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
     - name: Set up Python
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: '3.10'
     - name: Install dependencies
@@ -72,8 +73,9 @@ jobs:
         - '3.10'
         - '3.11'
         - '3.12'
+        - '3.13'
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         ref: ${{ inputs.target_ref }}
     - name: Provenance
@@ -88,14 +90,14 @@ jobs:
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: ${{ matrix.python-version }}
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
         pip install -r requirements.txt
-        pip install pytest pytest-cov pytest-mock
+        pip install -r requirements-dev.txt
     - name: Create dummy .env file
       run: |
         cat > .env << EOF
@@ -132,7 +134,7 @@ jobs:
       env:
         TESTING: true
     - name: Upload Coverage
-      uses: codecov/codecov-action@v4
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5
       with:
         file: ./coverage.xml
         fail_ci_if_error: false
@@ -140,7 +142,7 @@ jobs:
     name: Test Collectors with Dummy Data
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         ref: ${{ inputs.target_ref }}
     - name: Provenance
@@ -155,7 +157,7 @@ jobs:
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
     - name: Set up Python
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: '3.10'
     - name: Install dependencies
@@ -198,7 +200,7 @@ jobs:
     name: Test Tools with Dummy Data
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         ref: ${{ inputs.target_ref }}
     - name: Provenance
@@ -213,7 +215,7 @@ jobs:
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
     - name: Set up Python
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: '3.10'
     - name: Install dependencies
@@ -228,20 +230,31 @@ jobs:
         \ 'Expected safe'\nassert executor._classify('kubectl describe pod myapp')\
         \ == 'safe', 'Expected safe'\nassert executor._classify('kubectl logs myapp')\
         \ == 'safe', 'Expected safe'\nprint('\u2713 Safe executor classify safe commands\
-        \ test passed')\n\n# Test _classify: mutating commands require approval (AUTO_APPLY=false\
-        \ by default)\nassert executor._classify('kubectl delete pod myapp') == 'requires_approval',\
-        \ 'Expected requires_approval'\nassert executor._classify('kubectl exec myapp\
-        \ -- bash') == 'requires_approval', 'Expected requires_approval'\nassert executor._classify('rm\
-        \ -rf /tmp/test') == 'requires_approval', 'Expected requires_approval'\nprint('\u2713\
-        \ Safe executor classify dangerous commands test passed')\n\n# Test _classify:\
-        \ allowed-with-auto-apply commands\nassert executor._classify('kubectl rollout\
-        \ restart deployment/myapp') == 'allowed', 'Expected allowed'\nassert executor._classify('kubectl\
-        \ apply -f manifest.yaml') == 'allowed', 'Expected allowed'\nprint('\u2713\
-        \ Safe executor classify allowed commands test passed')\n\n# Test run_safe\
-        \ blocks requires_approval commands when AUTO_APPLY=false\nimport asyncio\n\
-        async def test_run_safe():\n    result = await executor.run_safe('kubectl\
-        \ delete pod myapp')\n    assert result.get('blocked') == True, f'Expected\
-        \ blocked=True, got: {result}'\n    assert result.get('requires_approval')\
+        \ test passed')\n\n# Test _classify: destructive commands are permanently\
+        \ blocked (never run, even if approved)\nassert executor._classify('kubectl\
+        \ delete pod myapp') == 'blocked', 'Expected blocked'\nassert executor._classify('rm\
+        \ -rf /tmp/test') == 'blocked', 'Expected blocked'\nassert executor._classify('uptime\
+        \ && kubectl delete ns prod') == 'blocked', 'Expected blocked'\nprint('\u2713\
+        \ Safe executor classify destructive commands test passed')\n\n# Test _classify:\
+        \ other mutating or unknown commands require approval\nassert executor._classify('kubectl\
+        \ exec myapp -- bash') == 'requires_approval', 'Expected requires_approval'\n\
+        assert executor._classify('shutdown -h now') == 'requires_approval', 'Expected\
+        \ requires_approval'\nassert executor._classify('journalctl -n 5 | sh') ==\
+        \ 'requires_approval', 'Expected requires_approval'\nprint('\u2713 Safe executor\
+        \ classify dangerous commands test passed')\n\n# Test _classify: allowed-with-auto-apply\
+        \ commands\nassert executor._classify('kubectl rollout restart deployment/myapp')\
+        \ == 'allowed', 'Expected allowed'\nassert executor._classify('kubectl apply\
+        \ -f manifest.yaml') == 'allowed', 'Expected allowed'\nprint('\u2713 Safe\
+        \ executor classify allowed commands test passed')\n\n# Test run_safe blocks\
+        \ requires_approval commands when AUTO_APPLY=false\nimport asyncio\nasync\
+        \ def test_run_safe():\n    result = await executor.run_safe('kubectl delete\
+        \ pod myapp')\n    assert result.get('permanently_blocked') == True, f'Expected\
+        \ permanently_blocked, got: {result}'\n    assert result.get('requires_approval')\
+        \ == False, 'Destructive commands are not approvable'\n    assert 'approval_payload'\
+        \ not in result, 'Expected no approval_payload'\n    print('\u2713 Safe executor\
+        \ run_safe permanently blocks destructive commands test passed')\n\n    result\
+        \ = await executor.run_safe('kubectl exec myapp -- bash')\n    assert result.get('blocked')\
+        \ == True, f'Expected blocked=True, got: {result}'\n    assert result.get('requires_approval')\
         \ == True, 'Expected requires_approval=True'\n    assert 'approval_payload'\
         \ in result, 'Expected approval_payload in result'\n    print('\u2713 Safe\
         \ executor run_safe blocks dangerous commands test passed')\n\n    result\
@@ -265,8 +278,10 @@ jobs:
   integration-test:
     name: Integration Test - Full Agent Flow
     runs-on: ubuntu-latest
+    env:
+      WEBHOOK_SECRET: ci-webhook-secret
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         ref: ${{ inputs.target_ref }}
     - name: Provenance
@@ -281,14 +296,14 @@ jobs:
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
     - name: Set up Python
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: '3.10'
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
         pip install -r requirements.txt
-        pip install pytest pytest-asyncio httpx
+        pip install -r requirements-dev.txt
     - name: Create test configuration
       run: |
         cat > .env << EOF
@@ -308,69 +323,128 @@ jobs:
     - name: Test Health Endpoint
       run: "curl -f http://localhost:8000/health || exit 1\necho \"\u2713 Health endpoint\
         \ test passed\"\n"
-    - name: Test Manual Webhook - K8s Incident (Dummy)
-      run: "body_file=$(mktemp)\nstatus=$(curl -sS -o \"$body_file\" -w '%{http_code}'\
-        \ -X POST http://localhost:8000/webhook/manual \\\n  -H \"Content-Type: application/json\"\
-        \ \\\n  -d '{\n    \"type\": \"k8s\",\n    \"namespace\": \"test\",\n    \"\
-        pod_name\": \"dummy-pod\",\n    \"labels\": {\"severity\": \"warning\", \"\
-        test\": \"true\"}\n  }') || { echo \"curl failed (HTTP ${status:-none})\"\
-        ; exit 1; }\nbody=$(cat \"$body_file\")\nif [ \"$status\" != \"200\" ] ||\
-        \ ! jq -e --arg type k8s \\\n  '.status == \"queued\" and (.incident_id |\
-        \ type == \"string\" and length > 0) and .context.type == $type and .context.source\
-        \ == \"manual\"' \\\n  <<<\"$body\" >/dev/null; then\n  echo \"::error::Unexpected\
-        \ response: HTTP $status, body: $body\"\n  exit 1\nfi\necho \"\u2713 K8s manual\
-        \ webhook queued: $body\"\n"
-    - name: Test Manual Webhook - CI/CD Incident (Dummy)
-      run: "body_file=$(mktemp)\nstatus=$(curl -sS -o \"$body_file\" -w '%{http_code}'\
-        \ -X POST http://localhost:8000/webhook/manual \\\n  -H \"Content-Type: application/json\"\
-        \ \\\n  -d '{\n    \"type\": \"cicd\",\n    \"source\": \"github_actions\"\
-        ,\n    \"repo\": \"test/repo\",\n    \"run_id\": 12345,\n    \"labels\": {\"\
-        test\": \"true\"}\n  }') || { echo \"curl failed (HTTP ${status:-none})\"\
-        ; exit 1; }\nbody=$(cat \"$body_file\")\nif [ \"$status\" != \"200\" ] ||\
-        \ ! jq -e --arg type cicd \\\n  '.status == \"queued\" and (.incident_id |\
-        \ type == \"string\" and length > 0) and .context.type == $type and .context.source\
-        \ == \"manual\"' \\\n  <<<\"$body\" >/dev/null; then\n  echo \"::error::Unexpected\
-        \ response: HTTP $status, body: $body\"\n  exit 1\nfi\necho \"\u2713 CI/CD\
-        \ manual webhook queued: $body\"\n"
-    - name: Test Manual Webhook - ArgoCD Incident (Dummy)
-      run: "body_file=$(mktemp)\nstatus=$(curl -sS -o \"$body_file\" -w '%{http_code}'\
-        \ -X POST http://localhost:8000/webhook/manual \\\n  -H \"Content-Type: application/json\"\
-        \ \\\n  -d '{\n    \"type\": \"argocd\",\n    \"app_name\": \"test-app\",\n\
-        \    \"labels\": {\"test\": \"true\"}\n  }') || { echo \"curl failed (HTTP\
-        \ ${status:-none})\"; exit 1; }\nbody=$(cat \"$body_file\")\nif [ \"$status\"\
-        \ != \"200\" ] || ! jq -e --arg type argocd \\\n  '.status == \"queued\" and\
-        \ (.incident_id | type == \"string\" and length > 0) and .context.type ==\
-        \ $type and .context.source == \"manual\"' \\\n  <<<\"$body\" >/dev/null;\
-        \ then\n  echo \"::error::Unexpected response: HTTP $status, body: $body\"\
-        \n  exit 1\nfi\necho \"\u2713 ArgoCD manual webhook queued: $body\"\n"
-    - name: Test Manual Webhook - Missing Type Rejected
-      run: "body_file=$(mktemp)\nstatus=$(curl -sS -o \"$body_file\" -w '%{http_code}'\
-        \ -X POST http://localhost:8000/webhook/manual \\\n  -H \"Content-Type: application/json\"\
-        \ \\\n  -d '{\"namespace\": \"test\", \"labels\": {\"test\": \"true\"}}')\
-        \ || { echo \"curl failed (HTTP ${status:-none})\"; exit 1; }\nbody=$(cat\
-        \ \"$body_file\")\nif [ \"$status\" != \"400\" ] || ! jq -e --arg detail \"\
-        'type' field required\" '.detail == $detail' <<<\"$body\" >/dev/null; then\n\
-        \  echo \"::error::Unexpected response: HTTP $status, body: $body\"\n  exit\
-        \ 1\nfi\necho \"\u2713 Missing type rejected: $body\"\n"
-    - name: Test Manual Webhook - Invalid JSON Rejected
-      run: "body_file=$(mktemp)\nstatus=$(curl -sS -o \"$body_file\" -w '%{http_code}'\
-        \ -X POST http://localhost:8000/webhook/manual \\\n  -H \"Content-Type: application/json\"\
-        \ \\\n  -d 'not json') || { echo \"curl failed (HTTP ${status:-none})\"; exit\
-        \ 1; }\nbody=$(cat \"$body_file\")\nif [ \"$status\" != \"400\" ] || ! jq\
-        \ -e --arg detail \"JSON object required\" '.detail == $detail' <<<\"$body\"\
-        \ >/dev/null; then\n  echo \"::error::Unexpected response: HTTP $status, body:\
-        \ $body\"\n  exit 1\nfi\necho \"\u2713 Invalid JSON rejected: $body\"\n"
+    - name: Define Webhook Test Helpers
+      run: "cat > \"$RUNNER_TEMP/webhook_helpers.sh\" << 'EOF'\n# send <path> <body>\
+        \ [extra curl args...]: sets $status and $body.\n# --data-binary sends the\
+        \ body byte-for-byte, so it matches what was signed.\nsend() {\n  local path=$1\
+        \ data=$2 body_file\n  shift 2\n  body_file=$(mktemp)\n  status=$(curl -sS\
+        \ -o \"$body_file\" -w '%{http_code}' -X POST \"http://localhost:8000$path\"\
+        \ \\\n    -H \"Content-Type: application/json\" \"$@\" --data-binary \"$data\"\
+        ) || { echo \"curl failed (HTTP ${status:-none})\"; exit 1; }\n  body=$(cat\
+        \ \"$body_file\")\n}\n# sign <body>: hex HMAC-SHA256 of the body with WEBHOOK_SECRET\n\
+        sign() {\n  printf '%s' \"$1\" | openssl dgst -sha256 -hmac \"$WEBHOOK_SECRET\"\
+        \ -r | cut -d' ' -f1\n}\n# post <path> <body> [extra curl args...]: signed\
+        \ with X-Hub-Signature-256\npost() {\n  local path=$1 data=$2\n  shift 2\n\
+        \  send \"$path\" \"$data\" -H \"X-Hub-Signature-256: sha256=$(sign \"$data\"\
+        )\" \"$@\"\n}\n# post_bearer <path> <body> [extra curl args...]: Alertmanager\
+        \ and Grafana\n# cannot sign bodies, so they send WEBHOOK_SECRET as a bearer\
+        \ token\npost_bearer() {\n  local path=$1 data=$2\n  shift 2\n  send \"$path\"\
+        \ \"$data\" -H \"Authorization: Bearer $WEBHOOK_SECRET\" \"$@\"\n}\n# expect\
+        \ <label> <http status> <jq filter that must be true>\nexpect() {\n  if [\
+        \ \"$status\" != \"$2\" ] || ! jq -e \"$3\" <<<\"$body\" >/dev/null; then\n\
+        \    echo \"::error::$1: unexpected response: HTTP $status, body: $body\"\n\
+        \    exit 1\n  fi\n  echo \"\u2713 $1: $body\"\n}\nQUEUED='.status == \"queued\"\
+        \ and (.incident_id | type == \"string\" and length > 0)'\nINVALID_JSON='.detail\
+        \ == \"JSON object required\"'\nUNAUTHORIZED='.detail == \"Invalid signature\"\
+        '\nEOF\n"
+    - name: Test Webhook Authentication
+      run: |
+        source "$RUNNER_TEMP/webhook_helpers.sh"
+        incident='{"type": "k8s", "namespace": "test", "labels": {"test": "true"}}'
+        send /webhook/manual "$incident"
+        expect "Unsigned request rejected" 401 "$UNAUTHORIZED"
+        send /webhook/manual "$incident" -H "X-Hub-Signature-256: sha256=$(printf '0%.0s' {1..64})"
+        expect "Wrong signature rejected" 401 "$UNAUTHORIZED"
+        send /webhook/manual '{"type": "k8s", "namespace": "tampered"}' -H "X-Hub-Signature-256: sha256=$(sign "$incident")"
+        expect "Signature for a different body rejected" 401 "$UNAUTHORIZED"
+        send /webhook/alertmanager '{"alerts": []}' -H "Authorization: Bearer wrong-token"
+        expect "Wrong bearer token rejected" 401 "$UNAUTHORIZED"
+    - name: Test Manual Webhook
+      run: |
+        source "$RUNNER_TEMP/webhook_helpers.sh"
+        manual_queued() {
+          expect "$1" 200 "$QUEUED and .context.type == \"$2\" and .context.source == \"manual\""
+        }
+        post /webhook/manual '{"type": "k8s", "namespace": "test", "pod_name": "dummy-pod", "labels": {"severity": "warning", "test": "true"}}'
+        manual_queued "K8s manual webhook queued" k8s
+        post /webhook/manual '{"type": "cicd", "source": "github_actions", "repo": "test/repo", "run_id": 12345, "labels": {"test": "true"}}'
+        manual_queued "CI/CD manual webhook queued" cicd
+        post /webhook/manual '{"type": "argocd", "app_name": "test-app", "labels": {"test": "true"}}'
+        manual_queued "ArgoCD manual webhook queued" argocd
+        post /webhook/manual '{"namespace": "test", "labels": {"test": "true"}}'
+        expect "Missing type rejected" 400 ".detail == \"'type' field required\""
+        post /webhook/manual 'not json'
+        expect "Invalid JSON rejected" 400 "$INVALID_JSON"
+    - name: Test GitHub Webhook
+      run: |
+        source "$RUNNER_TEMP/webhook_helpers.sh"
+        post /webhook/github '{"workflow_run": {"conclusion": "failure", "id": 123, "name": "CI", "head_branch": "main", "head_sha": "abcdef1234567890"}, "repository": {"full_name": "test/repo"}}' \
+          -H "X-GitHub-Event: workflow_run"
+        expect "GitHub failed workflow_run queued" 200 "$QUEUED and .type == \"cicd\""
+        post /webhook/github '{"action": "opened", "pull_request": {"number": 7, "title": "Test PR", "draft": false, "user": {"login": "ci"}, "base": {"ref": "main"}, "head": {"ref": "feature"}}, "repository": {"full_name": "test/repo"}}' \
+          -H "X-GitHub-Event: pull_request"
+        expect "GitHub opened PR queued for review" 200 "$QUEUED and .type == \"code_review\""
+        post /webhook/github '{"action": "opened", "pull_request": {"number": 8, "draft": true}, "repository": {"full_name": "test/repo"}}' \
+          -H "X-GitHub-Event: pull_request"
+        expect "GitHub draft PR ignored" 200 '.status == "ignored" and .reason == "draft_pr"'
+        post /webhook/github '{"ref": "refs/heads/main"}' -H "X-GitHub-Event: push"
+        expect "GitHub push event ignored" 200 '.status == "ignored" and .event == "push"'
+        post /webhook/github 'not json' -H "X-GitHub-Event: push"
+        expect "GitHub invalid JSON rejected" 400 "$INVALID_JSON"
+    - name: Test GitLab Webhook
+      run: |
+        source "$RUNNER_TEMP/webhook_helpers.sh"
+        post /webhook/gitlab '{"object_kind": "pipeline", "object_attributes": {"id": 99, "status": "failed"}, "project": {"id": 42}}' \
+          -H "X-Gitlab-Event: Pipeline Hook"
+        expect "GitLab failed pipeline queued" 200 "$QUEUED and .type == \"cicd\""
+        post /webhook/gitlab '{"object_kind": "merge_request", "object_attributes": {"action": "open", "iid": 5, "state": "opened", "title": "Test MR", "target_branch": "main", "source_branch": "feature"}, "project": {"id": 42}, "user": {"username": "ci"}}' \
+          -H "X-Gitlab-Event: Merge Request Hook"
+        expect "GitLab opened MR queued for review" 200 "$QUEUED and .type == \"code_review\""
+        post /webhook/gitlab '{"object_kind": "pipeline", "object_attributes": {"id": 100, "status": "success"}, "project": {"id": 42}}' \
+          -H "X-Gitlab-Event: Pipeline Hook"
+        expect "GitLab successful pipeline ignored" 200 '.status == "ignored" and .event == "pipeline hook"'
+        post /webhook/gitlab 'not json' -H "X-Gitlab-Event: Pipeline Hook"
+        expect "GitLab invalid JSON rejected" 400 "$INVALID_JSON"
+    - name: Test Bitbucket Webhook
+      run: |
+        source "$RUNNER_TEMP/webhook_helpers.sh"
+        post /webhook/bitbucket '{"pullrequest": {"id": 3, "state": "OPEN", "title": "Test PR", "author": {"display_name": "ci"}, "destination": {"branch": {"name": "main"}}, "source": {"branch": {"name": "feature"}}}, "repository": {"slug": "repo", "workspace": {"slug": "test"}}}' \
+          -H "X-Event-Key: pullrequest:created"
+        expect "Bitbucket created PR queued for review" 200 "$QUEUED and .type == \"code_review\""
+        post /webhook/bitbucket '{}' -H "X-Event-Key: repo:push"
+        expect "Bitbucket unsupported event ignored" 200 '.status == "ignored" and .reason == "unsupported_event" and .event == "repo:push"'
+        post /webhook/bitbucket 'not json' -H "X-Event-Key: pullrequest:created"
+        expect "Bitbucket invalid JSON rejected" 400 "$INVALID_JSON"
+    - name: Test Alertmanager Webhook
+      run: |
+        source "$RUNNER_TEMP/webhook_helpers.sh"
+        alert='{"alerts": [{"status": "firing", "labels": {"alertname": "CIPodCrashLooping", "namespace": "test", "pod": "dummy-pod"}, "annotations": {"summary": "CI test alert"}, "startsAt": "2026-01-01T00:00:00Z"}]}'
+        post_bearer /webhook/alertmanager "$alert"
+        expect "Alertmanager firing alert queued" 200 '.status == "queued" and (.incident_ids | length == 1)'
+        first_id=$(jq -r '.incident_ids[0]' <<<"$body")
+        post_bearer /webhook/alertmanager "$alert"
+        expect "Alertmanager repeated alert deduplicated" 200 \
+          ".status == \"duplicate\" and .incident_ids == [] and .duplicate_of == [\"$first_id\"]"
+        post_bearer /webhook/alertmanager 'not json'
+        expect "Alertmanager invalid JSON rejected" 400 "$INVALID_JSON"
+    - name: Test Grafana Webhook
+      run: |
+        source "$RUNNER_TEMP/webhook_helpers.sh"
+        post_bearer /webhook/grafana '{"alerts": [{"status": "firing", "labels": {"alertname": "CIHighErrorRate", "service": "api"}, "annotations": {"summary": "CI test alert"}, "startsAt": "2026-01-01T00:00:00Z", "dashboardURL": "http://grafana.local/d/ci", "panelURL": "http://grafana.local/d/ci?viewPanel=1"}]}'
+        expect "Grafana firing alert queued" 200 '.status == "queued" and (.incident_ids | length == 1)'
+        post_bearer /webhook/grafana 'not json'
+        expect "Grafana invalid JSON rejected" 400 "$INVALID_JSON"
     - name: Check Audit Endpoint
       run: "status=$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:8000/audit)\n\
         if [ \"$status\" != \"401\" ]; then\n  echo \"::error::Unauthenticated /audit\
         \ returned HTTP $status, expected 401\"\n  exit 1\nfi\ncurl -f -H \"Authorization:\
         \ Bearer ci-admin-token\" http://localhost:8000/audit || exit 1\necho \"\u2713\
         \ Audit endpoint requires a token and works with one\"\n"
-  security-scan:
-    name: Security Scan
+  lockfile:
+    name: Dependency Lock (hashes + audit)
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         ref: ${{ inputs.target_ref }}
     - name: Provenance
@@ -385,7 +459,53 @@ jobs:
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
     - name: Set up Python
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      with:
+        python-version: '3.12'
+    - name: Install uv and pip-audit
+      run: python -m pip install "uv==0.11.28" "pip-audit==2.10.1"
+    - name: Lock files match requirements.txt
+      run: |
+        ./scripts/lock.sh
+        if ! git diff --exit-code -- requirements.lock middleware/requirements.lock; then
+          echo "::error::requirements.lock is out of date. Run scripts/lock.sh and commit the result."
+          exit 1
+        fi
+    - name: Install from the lock with hashes enforced
+      run: |
+        python -m venv /tmp/locked
+        /tmp/locked/bin/pip install --require-hashes --no-deps -r requirements.lock
+        /tmp/locked/bin/pip check
+        /tmp/locked/bin/pip install -r requirements-dev.txt
+    - name: Run tests against the locked versions
+      run: /tmp/locked/bin/python -m pytest -q -p no:cacheprovider
+      env:
+        ANTHROPIC_API_KEY: dummy-key-for-testing
+        AUTO_APPLY: 'false'
+    - name: Audit locked dependencies for known vulnerabilities
+      run: |
+        pip-audit -r requirements.lock --require-hashes --disable-pip --strict
+        pip-audit -r middleware/requirements.lock --require-hashes --disable-pip --strict
+  security-scan:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ inputs.target_ref }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "tested_target_ref=${{ inputs.target_ref }}"
+        checked_out_sha="$(git rev-parse HEAD)"
+        if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
+          exit 1
+        fi
+        printf 'checked-out SHA: %s\n' "$checked_out_sha"
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: '3.10'
     - name: Install dependencies
@@ -401,7 +521,7 @@ jobs:
         bandit -r . -f json -o bandit-report.json || true
         bandit -r . -ll
     - name: Upload Bandit Report
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       if: always()
       with:
         name: bandit-security-report
@@ -410,7 +530,7 @@ jobs:
     name: Docker Build Test
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         ref: ${{ inputs.target_ref }}
     - name: Provenance
@@ -424,20 +544,75 @@ jobs:
           exit 1
         fi
         printf 'checked-out SHA: %s\n' "$checked_out_sha"
-    - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@v3
-    - name: Build Docker Image
+    - name: Pull Docker Hub images through mirror.gcr.io
+      run: |
+        config=/etc/docker/daemon.json
+        current=$( [ -s "$config" ] && sudo cat "$config" || echo '{}' )
+        echo "$current" | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee "$config" >/dev/null
+        sudo systemctl restart docker
+        docker info --format '{{json .RegistryConfig.Mirrors}}'
+    - name: Build Docker Images
       run: |
         docker build -t devops-ai-agent:test -f docker/Dockerfile .
-    - name: Test Docker Image
+        docker build -t devops-agent-middleware:test middleware/
+    - name: Test Docker Images
       run: |
         docker run --rm devops-ai-agent:test python --version
-        docker run --rm devops-ai-agent:test pip list | grep anthropic
+        docker run --rm devops-ai-agent:test python -c "import anthropic, fastapi, uvicorn"
+        # pip is removed from both runtime images on purpose
+        for image in devops-ai-agent:test devops-agent-middleware:test; do
+          if docker run --rm "$image" python -m pip --version; then
+            echo "::error::pip should not be present in $image"; exit 1
+          fi
+        done
+        docker run --rm devops-ai-agent:test kubectl version --client
+        docker run --rm devops-agent-middleware:test python -c "import app"
+    - name: Scan images for vulnerabilities
+      env:
+        TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.76.1
+      run: |
+        mkdir -p sbom "$HOME/.cache/trivy"
+        status=0
+        for image in devops-ai-agent:test devops-agent-middleware:test; do
+          echo "::group::Trivy $image"
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$HOME/.cache/trivy:/root/.cache/trivy" \
+            -v "$PWD:/work" -w /work \
+            "$TRIVY_IMAGE" image --scanners vuln \
+            --severity HIGH,CRITICAL --ignore-unfixed \
+            --ignorefile .trivyignore.yaml --exit-code 1 --no-progress "$image" \
+            || { status=1; echo "::error::Trivy found fixable HIGH/CRITICAL vulnerabilities in $image"; }
+          echo "::endgroup::"
+        done
+        exit $status
+    - name: Generate SBOMs (CycloneDX)
+      if: always()
+      env:
+        TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.76.1
+      run: |
+        mkdir -p sbom
+        for pair in devops-ai-agent:test=agent devops-agent-middleware:test=middleware; do
+          image="${pair%%=*}"; name="${pair##*=}"
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$HOME/.cache/trivy:/root/.cache/trivy" \
+            -v "$PWD/sbom:/sbom" \
+            "$TRIVY_IMAGE" image --format cyclonedx --output "/sbom/$name.cdx.json" --no-progress "$image"
+        done
+        ls -l sbom
+    - name: Upload SBOMs
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sbom
+        path: sbom/
+        retention-days: 30
   docs:
     name: Documentation Check
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         ref: ${{ inputs.target_ref }}
     - name: Provenance
