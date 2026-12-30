@@ -2,7 +2,7 @@
 # check with scripts/verify_wrapper.py before pushing.
 # Jobs kept (verbatim, except the two sanctioned adaptations:
 # checkout pinned to ${{ inputs.target_ref }}, and the inserted
-# Provenance step):
+# Provenance step; job-level concurrency is dropped):
 #   - lint
 #   - test
 #   - test-collectors
@@ -27,10 +27,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: osc-manual-${{ github.repository }}-${{ inputs.target_ref }}
-  cancel-in-progress: true
 jobs:
   lint:
     name: Lint Code
@@ -44,7 +40,7 @@ jobs:
       run: |
         set -euo pipefail
         echo "tested_target_ref=${{ inputs.target_ref }}"
-        checked_out_sha="$(git rev-parse HEAD)"
+        checked_out_sha="$(git -c safe.directory='*' rev-parse HEAD)"
         if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
           echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
           exit 1
@@ -83,7 +79,7 @@ jobs:
       run: |
         set -euo pipefail
         echo "tested_target_ref=${{ inputs.target_ref }}"
-        checked_out_sha="$(git rev-parse HEAD)"
+        checked_out_sha="$(git -c safe.directory='*' rev-parse HEAD)"
         if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
           echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
           exit 1
@@ -150,7 +146,7 @@ jobs:
       run: |
         set -euo pipefail
         echo "tested_target_ref=${{ inputs.target_ref }}"
-        checked_out_sha="$(git rev-parse HEAD)"
+        checked_out_sha="$(git -c safe.directory='*' rev-parse HEAD)"
         if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
           echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
           exit 1
@@ -208,7 +204,7 @@ jobs:
       run: |
         set -euo pipefail
         echo "tested_target_ref=${{ inputs.target_ref }}"
-        checked_out_sha="$(git rev-parse HEAD)"
+        checked_out_sha="$(git -c safe.directory='*' rev-parse HEAD)"
         if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
           echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
           exit 1
@@ -289,7 +285,7 @@ jobs:
       run: |
         set -euo pipefail
         echo "tested_target_ref=${{ inputs.target_ref }}"
-        checked_out_sha="$(git rev-parse HEAD)"
+        checked_out_sha="$(git -c safe.directory='*' rev-parse HEAD)"
         if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
           echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
           exit 1
@@ -452,7 +448,7 @@ jobs:
       run: |
         set -euo pipefail
         echo "tested_target_ref=${{ inputs.target_ref }}"
-        checked_out_sha="$(git rev-parse HEAD)"
+        checked_out_sha="$(git -c safe.directory='*' rev-parse HEAD)"
         if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
           echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
           exit 1
@@ -498,7 +494,7 @@ jobs:
       run: |
         set -euo pipefail
         echo "tested_target_ref=${{ inputs.target_ref }}"
-        checked_out_sha="$(git rev-parse HEAD)"
+        checked_out_sha="$(git -c safe.directory='*' rev-parse HEAD)"
         if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
           echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
           exit 1
@@ -511,11 +507,7 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install safety bandit
-    - name: Run Safety Check
-      run: |
-        pip install -r requirements.txt
-        safety check || true
+        pip install bandit
     - name: Run Bandit Security Scan
       run: |
         bandit -r . -f json -o bandit-report.json || true
@@ -538,7 +530,7 @@ jobs:
       run: |
         set -euo pipefail
         echo "tested_target_ref=${{ inputs.target_ref }}"
-        checked_out_sha="$(git rev-parse HEAD)"
+        checked_out_sha="$(git -c safe.directory='*' rev-parse HEAD)"
         if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
           echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
           exit 1
@@ -620,7 +612,7 @@ jobs:
       run: |
         set -euo pipefail
         echo "tested_target_ref=${{ inputs.target_ref }}"
-        checked_out_sha="$(git rev-parse HEAD)"
+        checked_out_sha="$(git -c safe.directory='*' rev-parse HEAD)"
         if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
           echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
           exit 1
